@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Local database and uploads
+instance/
+
+# Environments
+venv/
+.venv/
+.env
