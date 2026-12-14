@@ -1,0 +1,181 @@
+{% extends 'base.html' %}
+
+{% block title %}User Management{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2 class="mb-4">User Management</h2>
+
+    <!-- 1. Overview -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body text-center">
+                    <h6 class="card-title text-muted">Total users</h6>
+                    <p class="display-6 mb-0">{{ total }}</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body text-center">
+                    <h6 class="card-title text-muted">Active</h6>
+                    <p class="display-6 mb-0 text-success">{{ active }}</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body text-center">
+                    <h6 class="card-title text-muted">Inactive</h6>
+                    <p class="display-6 mb-0 text-secondary">{{ inactive }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- 2. Add a user -->
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-header bg-body-tertiary fw-semibold">Add User</div>
+                <div class="card-body">
+                    <form method="post" action="{{url_for('admin.user_management')}}">
+                        <div class="mb-3">
+                            <label for="username" class="form-label">Username:</label>
+                            <input type="text" class="form-control"
+                                   id="username" name="username"
+                                   value="{{ request.form.get('username', '') }}"
+                                   autocomplete="off" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="email" class="form-label">Email:</label>
+                            <input type="email" class="form-control"
+                                   id="email" name="email"
+                                   value="{{ request.form.get('email', '') }}"
+                                   autocomplete="off" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="password" class="form-label">Password:</label>
+                            <input type="password" class="form-control"
+                                   id="password" name="password"
+                                   autocomplete="new-password" required>
+                            <div class="form-text">At least 8 characters.</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="confirm_password" class="form-label">Confirm Password:</label>
+                            <input type="password" class="form-control"
+                                   id="confirm_password" name="confirm_password"
+                                   autocomplete="new-password" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="role" class="form-label">Role:</label>
+                            <select class="form-select" id="role" name="role">
+                                <option value="">— No role —</option>
+                                {% for role in roles %}
+                                    <option value="{{ role['role_name'] }}"
+                                        {% if request.form.get('role', '') == role['role_name'] %}selected{% endif %}>
+                                        {{ role['role_name'] }} — {{ role['description'] }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="is_active" class="form-label">Status:</label>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox"
+                                       id="is_active" name="is_active" value="1"
+                                       {% if is_active %}checked{% endif %}>
+                                <label class="form-check-label" for="is_active">Active</label>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary">Create User</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. The accounts -->
+        <div class="col-lg-8">
+            <div class="card mb-4">
+                <div class="card-header bg-body-tertiary fw-semibold">User List</div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-striped align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th scope="col">User ID</th>
+                                    <th scope="col">Username</th>
+                                    <th scope="col">Email</th>
+                                    <th scope="col">Role</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Created At</th>
+                                    <th scope="col">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for user in users %}
+                                <tr>
+                                    <td>{{ user['user_id'] }}</td>
+                                    <td>
+                                        {{ user['username'] }}
+                                        {% if user['user_id'] == g.user['user_id'] %}
+                                        <span class="badge text-bg-info">You</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ user['email'] }}</td>
+                                    <td>
+                                        {% for role in user_roles.get(user['user_id'], []) %}
+                                        <span class="badge text-bg-primary">{{ role }}</span>
+                                        {% else %}
+                                        <span class="badge text-bg-light text-body-secondary">No role</span>
+                                        {% endfor %}
+                                    </td>
+                                    <td>
+                                        {% if user['is_active'] %}
+                                            <span class="badge text-bg-success">Active</span>
+                                        {% else %}
+                                            <span class="badge text-bg-secondary">Inactive</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="small text-muted">{{ user['created_at'] }}</td>
+                                    <td>
+                                        <a href="{{url_for('admin.edit_user', user_id=user['user_id'])}}"
+                                           class="btn btn-sm btn-outline-primary">Edit</a>
+                                    </td>
+                                </tr>
+                                {% else %}
+                                <tr>
+                                    <td colspan="7" class="text-center">No users found.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header bg-body-tertiary fw-semibold">Users by role</div>
+                <ul class="list-group list-group-flush">
+                    {% for row in role_counts %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>
+                            <strong>{{ row['role_name'] }}</strong><br>
+                            <small class="text-muted">{{ row['description'] }}</small>
+                        </span>
+                        <span class="badge text-bg-secondary rounded-pill">{{ row['user_count'] }}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

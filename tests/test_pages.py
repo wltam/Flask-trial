@@ -9,7 +9,6 @@ import pytest
 
 PUBLIC_PAGES = [
     '/',
-    '/test',
     '/auth/login',
     '/auth/register',
     '/audit/history',

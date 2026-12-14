@@ -6,9 +6,7 @@ import pytest
 
 
 ADMIN_PAGES = [
-    '/admin/admin',
-    '/admin/userlist',
-    '/admin/adduser',
+    '/admin/users',
 ]
 
 
@@ -37,16 +35,14 @@ def test_the_admin_menu_only_shows_for_the_admin_role(client, make_user, login):
     make_user('worker', 'iow', password='password123')
     login('worker', 'password123')
     body = client.get('/').get_data(as_text=True)
-    assert 'Dashboard' not in body
-    assert 'Add User' not in body
-    assert 'User List' not in body
+    assert 'User Management' not in body
+    assert 'Settings' not in body
 
     make_user('boss', 'admin', password='password123')
     login('boss', 'password123')
     body = client.get('/').get_data(as_text=True)
-    assert 'Dashboard' in body
-    assert 'Add User' in body
-    assert 'User List' in body
+    assert 'User Management' in body
+    assert 'Settings' in body
 
 
 def test_a_user_without_a_role_is_told_so(client, make_user, login):
@@ -55,20 +51,22 @@ def test_a_user_without_a_role_is_told_so(client, make_user, login):
     assert 'No role' in client.get('/').get_data(as_text=True)
 
 
-def test_the_dashboard_counts_the_users(client, make_user, login):
+def test_user_management_counts_the_users(client, make_user, login):
     make_user('boss', 'admin', password='password123')
     make_user('worker', 'iow', password='password123')
     login('boss', 'password123')
 
-    body = client.get('/admin/admin').get_data(as_text=True)
-    assert 'Admin Dashboard' in body
+    body = client.get('/admin/users').get_data(as_text=True)
+    assert 'User Management' in body
+    assert 'Total users' in body
+    assert 'Users by role' in body
 
 
 def test_adding_a_user_creates_it_with_its_role(client, db, make_user, login):
     make_user('boss', 'admin', password='password123')
     login('boss', 'password123')
 
-    response = client.post('/admin/adduser', data={
+    response = client.post('/admin/users', data={
         'username': 'newbie',
         'email': 'newbie@test.local',
         'password': 'password123',
@@ -77,7 +75,7 @@ def test_adding_a_user_creates_it_with_its_role(client, db, make_user, login):
         'is_active': '1',
     }, follow_redirects=True)
 
-    assert '/admin/userlist' in response.get_data(as_text=True)
+    assert 'newbie' in response.get_data(as_text=True)
     row = db.execute("SELECT user_id FROM users WHERE username='newbie'").fetchone()
     assert row is not None
     from toms.roles import get_user_roles
@@ -88,7 +86,7 @@ def test_adding_a_user_rejects_mismatched_passwords(client, make_user, login):
     make_user('boss', 'admin', password='password123')
     login('boss', 'password123')
 
-    response = client.post('/admin/adduser', data={
+    response = client.post('/admin/users', data={
         'username': 'newbie',
         'email': 'newbie@test.local',
         'password': 'password123',
@@ -104,7 +102,7 @@ def test_adding_a_user_rejects_a_duplicate(client, make_user, login):
     make_user('taken')
     login('boss', 'password123')
 
-    response = client.post('/admin/adduser', data={
+    response = client.post('/admin/users', data={
         'username': 'taken',
         'email': 'other@test.local',
         'password': 'password123',
@@ -120,7 +118,7 @@ def test_the_user_list_shows_the_roles(client, make_user, login):
     make_user('worker', 'iow', password='password123')
     login('boss', 'password123')
 
-    body = client.get('/admin/userlist').get_data(as_text=True)
+    body = client.get('/admin/users').get_data(as_text=True)
     assert 'iow' in body
     assert 'admin' in body
 
@@ -272,7 +270,7 @@ def test_the_add_user_status_checkbox_starts_ticked(client, make_user, login):
     make_user('boss', 'admin', password='password123')
     login('boss', 'password123')
 
-    body = client.get('/admin/adduser').get_data(as_text=True)
+    body = client.get('/admin/users').get_data(as_text=True)
     assert checkbox_is_checked(body) is True
 
 
@@ -280,7 +278,7 @@ def test_the_add_user_status_checkbox_keeps_the_users_choice_after_an_error(clie
     make_user('boss', 'admin', password='password123')
     login('boss', 'password123')
 
-    response = client.post('/admin/adduser', data={
+    response = client.post('/admin/users', data={
         'username': 'newbie',
         'email': 'newbie@test.local',
         'password': 'abc',

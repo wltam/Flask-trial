@@ -10,10 +10,10 @@
             <h2 class="mb-1">Create Task Order</h2>
             <p class="text-muted">Draft a new works order. It is saved as a draft and can be edited later.</p>
 
+            {# single quotes: the JSON itself is full of double quotes #}
             <form method="post"
                   id="task-order-form"
-                  data-senior-threshold="{{ senior_threshold }}"
-                  data-chief-threshold="{{ chief_threshold }}">
+                  data-thresholds='{{ thresholds | tojson }}'>
 
                 <!-- 1. Identification -->
                 <div class="card mb-3">
@@ -163,8 +163,7 @@
     const form = document.getElementById('task-order-form');
     if (!form) return;
 
-    const seniorThreshold = parseFloat(form.dataset.seniorThreshold);
-    const chiefThreshold = parseFloat(form.dataset.chiefThreshold);
+    const thresholds = JSON.parse(form.dataset.thresholds);
 
     const estimate = document.getElementById('estimated_value');
     const summaryTotal = document.getElementById('summary-total');
@@ -173,12 +172,6 @@
     const finish = document.getElementById('summary-finish');
     const expectedDate = document.getElementById('expected_completion_date');
 
-    const LABELS = {
-        'engineer': 'Engineer',
-        'senior_engineer': 'Senior Engineer',
-        'chief_engineer': 'Chief Engineer'
-    };
-
     function money(value) {
         return '$' + value.toLocaleString('en-US', {
             minimumFractionDigits: 2,
@@ -186,28 +179,17 @@
         });
     }
 
-    function plain(value) {
-        return value.toLocaleString('en-US', {
-            minimumFractionDigits: 0,
-            maximumFractionDigits: 0
+    function chainFor(total) {
+        return thresholds.filter(function (level) {
+            return total >= level.from_value;
         });
     }
 
-    function chainFor(total) {
-        const chain = ['engineer'];
-        if (total >= seniorThreshold) chain.push('senior_engineer');
-        if (total > chiefThreshold) chain.push('chief_engineer');
-        return chain;
-    }
-
-    function noteFor(total) {
-        if (total > chiefThreshold) {
-            return 'Above $' + plain(chiefThreshold) + ': the Chief Engineer also has to approve.';
+    function noteFor(chain) {
+        if (chain.length <= 1) {
+            return 'Only the ' + chain[0].label + ' has to approve.';
         }
-        if (total >= seniorThreshold) {
-            return 'From $' + plain(seniorThreshold) + ': the Senior Engineer also has to approve.';
-        }
-        return 'Below $' + plain(seniorThreshold) + ': only the Engineer has to approve.';
+        return 'This estimate needs ' + chain.length + ' approvals.';
     }
 
     function refresh() {
@@ -216,15 +198,16 @@
 
         summaryTotal.textContent = money(total);
 
+        const chain = chainFor(total);
         chainList.innerHTML = '';
-        chainFor(total).forEach(function (role, index) {
+        chain.forEach(function (level, index) {
             const item = document.createElement('li');
             item.className = 'list-group-item px-0';
-            item.textContent = (index + 1) + '. ' + LABELS[role];
+            item.textContent = (index + 1) + '. ' + level.label;
             chainList.appendChild(item);
         });
 
-        chainNote.textContent = noteFor(total);
+        chainNote.textContent = chain.length ? noteFor(chain) : '';
 
         finish.textContent = expectedDate.value
             ? new Date(expectedDate.value + 'T00:00:00').toLocaleDateString('en-GB', {

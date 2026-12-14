@@ -46,16 +46,23 @@ def get_user_roles(user_id):
     return [row['role_name'] for row in rows]
 
 
-def has_role(user_id, role_name):
-    """Return True if the user holds the given role."""
+def get_all_user_roles():
+    """Return the roles of every user, as {user_id: [role names]}.
+
+    One query for the whole list, so a page that shows every account does
+    not have to ask the database once per user.
+    """
     db = get_db()
-    row = db.execute(
-        'SELECT 1 FROM user_roles AS ur '
+    rows = db.execute(
+        'SELECT ur.user_id, r.role_name FROM user_roles AS ur '
         'JOIN roles AS r ON r.role_id = ur.role_id '
-        'WHERE ur.user_id = ? AND r.role_name = ?',
-        (user_id, role_name),
-    ).fetchone()
-    return row is not None
+        'ORDER BY ur.user_id, r.role_id'
+    ).fetchall()
+
+    mapping = {}
+    for row in rows:
+        mapping.setdefault(row['user_id'], []).append(row['role_name'])
+    return mapping
 
 
 def assign_role(user_id, role_name):

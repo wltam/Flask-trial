@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2 class="mb-4">Settings</h2>
+
+    <div class="row">
+        <div class="col-md-3 mb-3">
+            <div class="list-group">
+                <a href="{{url_for('admin.settings')}}"
+                   class="list-group-item list-group-item-action active" aria-current="true">
+                    Adjust Threshold
+                </a>
+            </div>
+        </div>
+
+        <div class="col-md-9">
+            <div class="card mb-4">
+                <div class="card-header bg-body-tertiary fw-semibold">Adjust Threshold</div>
+                <div class="card-body">
+                    <p class="text-muted">
+                        The estimate value at which each approval level joins the
+                        chain. A task order needs every level whose threshold it
+                        reaches.
+                    </p>
+
+                    <form method="post" action="{{url_for('admin.settings')}}">
+                        <div class="table-responsive">
+                            <table class="table align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th scope="col" style="width: 80px;">Level</th>
+                                        <th scope="col">Approver</th>
+                                        <th scope="col" style="width: 260px;">Required from ($)</th>
+                                        <th scope="col">Last changed</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for level in levels %}
+                                    <tr>
+                                        <td>{{ level['level'] }}</td>
+                                        <td>{{ level['label'] }}</td>
+                                        <td>
+                                            <input type="number" class="form-control" step="0.01" min="0"
+                                                   name="from_value_{{ level['level'] }}"
+                                                   value="{{ level['display_value'] }}">
+                                        </td>
+                                        <td class="small text-muted">
+                                            {% if level['changed_by_name'] %}
+                                            {{ level['changed_at'] }}
+                                            by {{ level['changed_by_name'] }}
+                                            {% else %}
+                                            Not changed yet
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="d-flex gap-2 mt-3">
+                            <button type="submit" class="btn btn-primary">Save Thresholds</button>
+                            <a href="{{url_for('admin.user_management')}}" class="btn btn-outline-secondary">Back to User Management</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header bg-body-tertiary fw-semibold">Resulting chain</div>
+                <ul class="list-group list-group-flush">
+                    {% for band in preview %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>{{ band['band'] }}</span>
+                        <span class="text-muted">{{ band['chain'] }}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

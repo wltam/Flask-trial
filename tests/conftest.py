@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from toms import app as toms_app  # noqa: E402
 from toms.db import get_db, init_db  # noqa: E402
 from toms.roles import seed_roles  # noqa: E402
+from toms.workflow import seed_thresholds  # noqa: E402
 
 
 @pytest.fixture
@@ -29,6 +30,7 @@ def app():
     with toms_app.app_context():
         init_db()
         seed_roles()
+        seed_thresholds()
         get_db().commit()
 
     yield toms_app

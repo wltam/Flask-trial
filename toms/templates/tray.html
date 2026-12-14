@@ -1,0 +1,96 @@
+{% extends 'base.html' %}
+
+{% block title %}Tray{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+
+    <h2 class="mb-1">Tray</h2>
+    <p class="text-muted">The task orders waiting for you to do something.</p>
+
+    {% if drafts %}
+    <div class="card mb-4">
+        <div class="card-header bg-body-tertiary fw-semibold">
+            To Submit
+            <span class="badge text-bg-primary">{{ drafts|length }}</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-striped align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th scope="col">Works Order No.</th>
+                        <th scope="col">Contract No.</th>
+                        <th scope="col">Location</th>
+                        <th scope="col">Estimate</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for task_order in drafts %}
+                    <tr>
+                        <td>{{ task_order['reference_no'] }}</td>
+                        <td>{{ task_order['contract_no'] }}</td>
+                        <td>{{ task_order['location'] }}</td>
+                        <td>${{ '{:,.2f}'.format(task_order['estimated_value']) }}</td>
+                        <td><span class="badge {{ status_badge(task_order['current_status']) }}">{{ status_label(task_order['current_status']) }}</span></td>
+                        <td>
+                            <a href="{{ url_for('task_order.detail', task_order_id=task_order['task_order_id']) }}"
+                               class="btn btn-sm btn-primary">Submit</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if waiting %}
+    <div class="card mb-4">
+        <div class="card-header bg-body-tertiary fw-semibold">
+            Waiting for Your Approval
+            <span class="badge text-bg-primary">{{ waiting|length }}</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-striped align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th scope="col">Works Order No.</th>
+                        <th scope="col">Contract No.</th>
+                        <th scope="col">Location</th>
+                        <th scope="col">Estimate</th>
+                        <th scope="col">Your Role</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in waiting %}
+                    <tr>
+                        <td>{{ item['task_order']['reference_no'] }}</td>
+                        <td>{{ item['task_order']['contract_no'] }}</td>
+                        <td>{{ item['task_order']['location'] }}</td>
+                        <td>${{ '{:,.2f}'.format(item['task_order']['estimated_value']) }}</td>
+                        <td>{{ item['role_label'] }}</td>
+                        <td>
+                            <a href="{{ url_for('task_order.detail', task_order_id=item['task_order']['task_order_id']) }}"
+                               class="btn btn-sm btn-success">Review</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if not drafts and not waiting %}
+    <div class="card">
+        <div class="card-body text-center text-muted py-5">
+            Nothing is waiting for you at the moment.
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+{% endblock %}

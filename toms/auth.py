@@ -9,6 +9,9 @@ from toms.roles import assign_role, get_user_roles, has_admin
 
 bp = Blueprint('auth', __name__, url_prefix='/auth')
 
+# Registration is open, but a new account gets no role at all. The very
+# first account on a new database becomes the administrator, because there
+# would otherwise be nobody able to hand out roles.
 @bp.route('/register', methods=('GET', 'POST'))
 def register():
     if request.method == 'POST':
@@ -18,7 +21,7 @@ def register():
 
         db = get_db()
         error = None
-        
+
         if not username:
             error = 'Username is required.'
         elif not password:

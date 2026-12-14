@@ -1,8 +1,11 @@
 """Tests for creating and viewing task orders."""
 
+import json
+import re
+
 import pytest
 
-from toms.workflow import approval_chain, next_reference_no
+from toms.workflow import approval_chain, get_thresholds, next_reference_no
 
 
 VALID_ORDER = {
@@ -31,11 +34,12 @@ def test_a_small_order_only_needs_the_engineer():
 
 def test_a_medium_order_needs_the_senior_engineer():
     assert approval_chain(800000) == ['engineer', 'senior_engineer']
-    assert approval_chain(1300000) == ['engineer', 'senior_engineer']
+    assert approval_chain(1299999.99) == ['engineer', 'senior_engineer']
 
 
 def test_a_large_order_needs_the_chief_engineer():
-    assert approval_chain(1300000.01) == [
+    # a level joins the chain as soon as the estimate reaches its threshold
+    assert approval_chain(1300000) == [
         'engineer', 'senior_engineer', 'chief_engineer']
     assert approval_chain(5000000) == [
         'engineer', 'senior_engineer', 'chief_engineer']
@@ -43,6 +47,65 @@ def test_a_large_order_needs_the_chief_engineer():
 
 def test_the_reference_number_counts_up(db):
     assert next_reference_no(db).endswith('-0001')
+
+
+# --- the thresholds live in the database -------------------------------
+
+def test_the_thresholds_are_read_from_the_database(db):
+    assert get_thresholds(db) == [
+        ('engineer', 0),
+        ('senior_engineer', 800000),
+        ('chief_engineer', 1300000),
+    ]
+
+
+def test_a_changed_threshold_changes_the_chain(db):
+    db.execute(
+        'UPDATE approval_thresholds SET from_value = 500000 '
+        'WHERE role_name = ?', ('senior_engineer',))
+    db.commit()
+
+    thresholds = get_thresholds(db)
+    assert approval_chain(600000, thresholds) == ['engineer', 'senior_engineer']
+    assert approval_chain(400000, thresholds) == ['engineer']
+
+
+def test_the_detail_page_follows_the_stored_thresholds(client, db, make_user, login):
+    make_user('worker', 'iow', password='password123')
+    login('worker', 'password123')
+    client.post('/task-order/create',
+                data=order_data(estimated_value='900000'),
+                follow_redirects=True)
+
+    row = db.execute('SELECT task_order_id FROM task_orders').fetchone()
+    path = f'/task-order/{row["task_order_id"]}'
+    assert 'Senior Engineer' in client.get(path).get_data(as_text=True)
+
+    db.execute(
+        'UPDATE approval_thresholds SET from_value = 1000000 '
+        'WHERE role_name = ?', ('senior_engineer',))
+    db.commit()
+
+    body = client.get(path).get_data(as_text=True)
+    assert 'Senior Engineer' not in body
+
+
+def test_the_create_page_hands_the_thresholds_to_the_page_script(client, make_user, login):
+    make_user('worker', 'iow', password='password123')
+    login('worker', 'password123')
+
+    body = client.get('/task-order/create').get_data(as_text=True)
+
+    # the attribute has to be one whole value: double quotes inside it
+    # would end the attribute early and break the script
+    match = re.search(r"data-thresholds='([^']*)'", body)
+    assert match is not None
+
+    levels = json.loads(match.group(1))
+    assert [level['role'] for level in levels] == [
+        'engineer', 'senior_engineer', 'chief_engineer']
+    assert levels[1]['from_value'] == 800000
+    assert levels[1]['label'] == 'Senior Engineer'
 
 
 # --- who may create ---------------------------------------------------
@@ -224,3 +287,110 @@ def test_an_unknown_task_order_gives_404(client, make_user, login):
     make_user('worker', 'iow', password='password123')
     login('worker', 'password123')
     assert client.get('/task-order/9999').status_code == 404
+
+
+# --- the dashboard ----------------------------------------------------
+
+def test_the_dashboard_is_closed_to_anonymous_visitors(client):
+    response = client.get('/task-order')
+    assert response.status_code == 302
+    assert '/auth/login' in response.headers['Location']
+
+
+def test_every_role_can_open_the_dashboard(client, make_user, login):
+    for role in ('iow', 'engineer', 'senior_engineer', 'chief_engineer',
+                 'site_agent', 'qs', 'admin'):
+        make_user(f'user_{role}', role, password='password123')
+        login(f'user_{role}', 'password123')
+        assert client.get('/task-order').status_code == 200
+        client.get('/auth/logout')
+
+
+def test_the_dashboard_lists_every_task_order(client, make_user, login):
+    make_user('worker', 'iow', password='password123')
+    login('worker', 'password123')
+
+    client.post('/task-order/create', data=order_data(), follow_redirects=True)
+    client.post('/task-order/create',
+                data=order_data(contract_no='099/HY/2025'),
+                follow_redirects=True)
+
+    body = client.get('/task-order').get_data(as_text=True)
+    assert 'TO-' in body
+    assert '014/HY/2024' in body
+    assert '099/HY/2025' in body
+
+
+def test_the_dashboard_is_empty_when_there_is_nothing(client, make_user, login):
+    make_user('worker', 'iow', password='password123')
+    login('worker', 'password123')
+
+    body = client.get('/task-order').get_data(as_text=True)
+    assert 'There is no task order yet' in body
+
+
+def test_the_dashboard_counts_the_orders(client, db, make_user, login):
+    make_user('worker', 'iow', password='password123')
+    login('worker', 'password123')
+
+    client.post('/task-order/create', data=order_data(), follow_redirects=True)
+    client.post('/task-order/create', data=order_data(), follow_redirects=True)
+
+    db.execute("UPDATE task_orders SET current_status = 'PENDING_ENGINEER' "
+               'WHERE task_order_id = 2')
+    db.commit()
+
+    body = client.get('/task-order').get_data(as_text=True)
+    assert 'Total Orders' in body
+    assert '>2<' in body            # two orders in total
+    assert '>1<' in body            # one draft, one in approval
+
+
+def test_the_dashboard_can_filter_by_status(client, db, make_user, login):
+    make_user('worker', 'iow', password='password123')
+    login('worker', 'password123')
+
+    client.post('/task-order/create', data=order_data(), follow_redirects=True)
+    client.post('/task-order/create',
+                data=order_data(contract_no='099/HY/2025'),
+                follow_redirects=True)
+
+    db.execute("UPDATE task_orders SET current_status = 'PENDING_ENGINEER' "
+               'WHERE task_order_id = 2')
+    db.commit()
+
+    body = client.get('/task-order?status=PENDING_ENGINEER').get_data(as_text=True)
+    assert '099/HY/2025' in body
+    assert '014/HY/2024' not in body
+
+
+def test_the_dashboard_can_search(client, make_user, login):
+    make_user('worker', 'iow', password='password123')
+    login('worker', 'password123')
+
+    client.post('/task-order/create', data=order_data(), follow_redirects=True)
+    client.post('/task-order/create',
+                data=order_data(contract_no='099/HY/2025'),
+                follow_redirects=True)
+
+    body = client.get('/task-order?search=099').get_data(as_text=True)
+    assert '099/HY/2025' in body
+    assert '014/HY/2024' not in body
+
+
+def test_the_dashboard_search_also_looks_at_the_location(client, make_user, login):
+    make_user('worker', 'iow', password='password123')
+    login('worker', 'password123')
+    client.post('/task-order/create', data=order_data(), follow_redirects=True)
+
+    body = client.get('/task-order?search=Aberdeen').get_data(as_text=True)
+    assert '014/HY/2024' in body
+
+
+def test_the_navigation_links_to_the_task_order_dashboard(client, make_user, login):
+    make_user('worker', 'iow', password='password123')
+    login('worker', 'password123')
+
+    body = client.get('/').get_data(as_text=True)
+    assert 'Task Orders' in body
+    assert '/task-order' in body

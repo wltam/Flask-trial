@@ -8,9 +8,11 @@
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
             <h2 class="mb-1">{{ task_order['reference_no'] }}</h2>
-            <span class="badge text-bg-secondary">{{ task_order['current_status'] }}</span>
+            <span class="badge {{ status_badge(task_order['current_status']) }}">
+                {{ status_label(task_order['current_status']) }}
+            </span>
         </div>
-        <a href="{{ url_for('task_order.create') }}" class="btn btn-outline-primary">New Task Order</a>
+        <a href="{{ url_for('task_order.index') }}" class="btn btn-outline-primary">Back to Task Orders</a>
     </div>
 
     <div class="row">
@@ -54,9 +56,69 @@
                 </div>
             </div>
 
+            <!-- the steps that have happened -->
+            <div class="card mb-3">
+                <div class="card-header bg-body-tertiary fw-semibold">Workflow History</div>
+                <div class="card-body">
+                    {% if events %}
+                    <ul class="list-group list-group-flush">
+                        {% for event in events %}
+                        <li class="list-group-item px-0">
+                            <div class="d-flex justify-content-between">
+                                <span class="fw-semibold">{{ event['username'] }}</span>
+                                <span class="small text-muted">{{ event['created_at'] }}</span>
+                            </div>
+                            <div class="small">
+                                {{ action_label(event['action']) }}
+                                {% if event['from_status'] %}
+                                <span class="text-muted">({{ status_label(event['from_status']) }} &rarr; {{ status_label(event['to_status']) }})</span>
+                                {% endif %}
+                            </div>
+                            {% if event['comment'] %}
+                            <div class="small fst-italic text-muted">Reason: {{ event['comment'] }}</div>
+                            {% endif %}
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p class="text-muted mb-0">Nothing has happened yet. This task order is still a draft.</p>
+                    {% endif %}
+                </div>
+            </div>
+
         </div>
 
         <div class="col-lg-4">
+
+            <!-- what the signed in user can do -->
+            {% if can_submit or can_approve %}
+            <div class="card mb-3">
+                <div class="card-header bg-body-tertiary fw-semibold">Your Action</div>
+                <div class="card-body">
+                    {% if can_submit %}
+                    <p class="small text-muted">This draft is waiting for you to send it for approval.</p>
+                    <form method="post" action="{{ url_for('task_order.submit', task_order_id=task_order['task_order_id']) }}">
+                        <button type="submit" class="btn btn-primary">Submit for Approval</button>
+                    </form>
+                    {% endif %}
+
+                    {% if can_approve %}
+                    <p class="small text-muted">This task order is waiting for your approval.</p>
+                    <form method="post" action="{{ url_for('task_order.approve', task_order_id=task_order['task_order_id']) }}" class="mb-3">
+                        <button type="submit" class="btn btn-success">Approve</button>
+                    </form>
+
+                    <form method="post" action="{{ url_for('task_order.reject', task_order_id=task_order['task_order_id']) }}">
+                        <label for="reason" class="form-label small fw-semibold">Send back to the IOW</label>
+                        <textarea class="form-control mb-2" id="reason" name="reason" rows="2"
+                                  placeholder="A reason is needed to send a task order back"></textarea>
+                        <button type="submit" class="btn btn-outline-danger">Reject</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
             <div class="card mb-3">
                 <div class="card-header bg-body-tertiary fw-semibold">Summary</div>
                 <div class="card-body">
@@ -68,8 +130,12 @@
                     <div class="mb-3">
                         <div class="small text-muted">Approval chain</div>
                         <ol class="mb-0 ps-3">
-                            {% for role in chain %}
-                            <li>{{ role.replace('_', ' ')|title }}</li>
+                            {% for step in steps %}
+                            <li class="{% if step['state'] == 'waiting' %}fw-bold{% elif step['state'] == 'todo' %}text-muted{% endif %}">
+                                {{ step['label'] }}
+                                {% if step['state'] == 'done' %}<span class="badge text-bg-success">Approved</span>{% endif %}
+                                {% if step['state'] == 'waiting' %}<span class="badge text-bg-warning">Waiting</span>{% endif %}
+                            </li>
                             {% endfor %}
                         </ol>
                     </div>
@@ -82,6 +148,11 @@
                     <div class="mb-3">
                         <div class="small text-muted">Created at</div>
                         <div>{{ task_order['created_at'] }}</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="small text-muted">Submitted at</div>
+                        <div>{{ task_order['submitted_at'] or 'Not submitted yet' }}</div>
                     </div>
 
                     <div class="mb-3">

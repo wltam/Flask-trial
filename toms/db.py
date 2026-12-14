@@ -1,5 +1,4 @@
 import sqlite3
-from datetime import datetime
 
 import click
 from flask import current_app, g
@@ -32,15 +31,17 @@ def init_db():
 def init_db_command():
     """Clear the existing data and create new tables."""
     init_db()
+
+    # imported here because the seeders need this module, and importing
+    # them at the top of the file would be a circle
     from toms.roles import seed_roles
+    from toms.workflow import seed_thresholds
+
     seed_roles()
+    seed_thresholds()
     get_db().commit()
     click.echo('Initialized the database.')
 
-
-sqlite3.register_converter(
-    "timestamp", lambda v: datetime.fromisoformat(v.decode())
-)
 
 #initialize the database with the app
 def init_app(app):

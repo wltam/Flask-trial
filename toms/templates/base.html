@@ -22,7 +22,11 @@
             {% endif %}
 
             <li class="nav-item">
-                <a class="nav-link active" aria-current="page" href="#">Tray</a>
+                <a class="nav-link active" aria-current="page" href="{{url_for('task_order.index')}}">Task Orders</a>
+            </li>
+
+            <li class="nav-item">
+                <a class="nav-link active" aria-current="page" href="{{url_for('tray.tray')}}">Tray</a>
             </li>
 
             <li class="nav-item">
@@ -34,13 +38,10 @@
             {% if g.user %}
                 {% if g.user_role == 'admin' %}
                 <li class="nav-item">
-                <a class="nav-link active" aria-current="page" href="{{url_for('admin.admin_page')}}">Dashboard</a>
+                <a class="nav-link active" aria-current="page" href="{{url_for('admin.user_management')}}">User Management</a>
                 </li>
                 <li class="nav-item">
-                <a class="nav-link active" aria-current="page" href="{{url_for('admin.add_user')}}">Add User</a>
-                </li>
-                <li class="nav-item">
-                <a class="nav-link active" aria-current="page" href="{{url_for('admin.userlist')}}">User List</a>
+                <a class="nav-link active" aria-current="page" href="{{url_for('admin.settings')}}">Settings</a>
                 </li>
 
                 {% endif %}
@@ -56,10 +57,7 @@
                 </li>
                 
             {% else %}
-                <li class="nav-item">
-                <a class="nav-link active" aria-current="page" href="{{url_for('auth.register')}}">Register</a>
-                </li>
-                
+               
                 <li class="nav-item">
                 <a class="nav-link active" aria-current="page" href="{{url_for('auth.login')}}">Login</a>
                 </li>

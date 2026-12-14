@@ -1,5 +1,5 @@
 import os
-from flask import Flask, render_template, url_for
+from flask import Flask, render_template
 
 
 app = Flask(__name__, instance_relative_config=True)
@@ -18,10 +18,6 @@ from . import db
 db.init_app(app)
 
 # Register for routing
-@app.route('/test')
-def test():
-    return render_template('testing.html')
-
 @app.route('/')
 def home():
     return render_template('home.html')
@@ -50,6 +46,9 @@ app.register_blueprint(admin.bp)
 
 from . import task_order
 app.register_blueprint(task_order.bp)
+
+from . import tray
+app.register_blueprint(tray.bp)
 
 # Development helper, not part of the application
 from . import seed
