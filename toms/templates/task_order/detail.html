@@ -91,15 +91,21 @@
         <div class="col-lg-4">
 
             <!-- what the signed in user can do -->
-            {% if can_submit or can_approve %}
+            {% if can_submit or can_approve or can_release or can_complete or can_check or can_endorse or can_finalise %}
             <div class="card mb-3">
                 <div class="card-header bg-body-tertiary fw-semibold">Your Action</div>
                 <div class="card-body">
                     {% if can_submit %}
                     <p class="small text-muted">This draft is waiting for you to send it for approval.</p>
-                    <form method="post" action="{{ url_for('task_order.submit', task_order_id=task_order['task_order_id']) }}">
-                        <button type="submit" class="btn btn-primary">Submit for Approval</button>
-                    </form>
+                    <div class="d-flex gap-2">
+                        <form method="post" action="{{ url_for('task_order.submit', task_order_id=task_order['task_order_id']) }}">
+                            <button type="submit" class="btn btn-primary">Submit for Approval</button>
+                        </form>
+                        {% if can_edit %}
+                        <a href="{{ url_for('task_order.edit', task_order_id=task_order['task_order_id']) }}"
+                           class="btn btn-outline-secondary">Edit Draft</a>
+                        {% endif %}
+                    </div>
                     {% endif %}
 
                     {% if can_approve %}
@@ -113,6 +119,79 @@
                         <textarea class="form-control mb-2" id="reason" name="reason" rows="2"
                                   placeholder="A reason is needed to send a task order back"></textarea>
                         <button type="submit" class="btn btn-outline-danger">Reject</button>
+                    </form>
+                    {% endif %}
+
+                    {% if can_release %}
+                    <p class="small text-muted">This task order is approved. Choose a Site Agent to release it to.</p>
+                    {% if site_agents %}
+                    <form method="post" action="{{ url_for('task_order.release', task_order_id=task_order['task_order_id']) }}">
+                        <label for="site_agent_id" class="form-label small fw-semibold">Site Agent</label>
+                        <select class="form-select mb-2" id="site_agent_id" name="site_agent_id" required>
+                            <option value="">Choose a Site Agent...</option>
+                            {% for agent in site_agents %}
+                            <option value="{{ agent['user_id'] }}">{{ agent['username'] }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn btn-primary">Release to Contractor</button>
+                    </form>
+                    {% else %}
+                    <p class="small text-danger mb-0">No active Site Agent account is available.</p>
+                    {% endif %}
+                    {% endif %}
+
+                    {% if can_complete %}
+                    <p class="small text-muted">Submit the completion report once the works are finished.</p>
+                    <form method="post" action="{{ url_for('task_order.complete', task_order_id=task_order['task_order_id']) }}">
+                        <label for="completion_date" class="form-label small fw-semibold">Actual Completion Date</label>
+                        <input type="date" class="form-control mb-2" id="completion_date" name="completion_date"
+                               value="{{ task_order['completion_date'] or today }}" required>
+                        <label for="notes" class="form-label small fw-semibold">Completion Report Details</label>
+                        <textarea class="form-control mb-2" id="notes" name="notes" rows="3"
+                                  placeholder="Describe the completed works and actual quantities" required></textarea>
+                        <button type="submit" class="btn btn-primary">Submit Completion Report</button>
+                    </form>
+                    {% endif %}
+
+                    {% if can_check %}
+                    <p class="small text-muted">Check the contractor's completion report.</p>
+                    <form method="post" action="{{ url_for('task_order.check_completion', task_order_id=task_order['task_order_id']) }}" class="mb-3">
+                        <input type="hidden" name="decision" value="pass">
+                        <button type="submit" class="btn btn-success">Confirm Completion</button>
+                    </form>
+
+                    <form method="post" action="{{ url_for('task_order.check_completion', task_order_id=task_order['task_order_id']) }}">
+                        <input type="hidden" name="decision" value="reject">
+                        <label for="check_reason" class="form-label small fw-semibold">Return to Site Agent</label>
+                        <textarea class="form-control mb-2" id="check_reason" name="reason" rows="2"
+                                  placeholder="A reason is needed to return the completion report"></textarea>
+                        <button type="submit" class="btn btn-outline-danger">Return for Amendment</button>
+                    </form>
+                    {% endif %}
+
+                    {% if can_endorse %}
+                    <p class="small text-muted">Endorse the IOW's completion check.</p>
+                    <form method="post" action="{{ url_for('task_order.endorse', task_order_id=task_order['task_order_id']) }}" class="mb-3">
+                        <input type="hidden" name="decision" value="endorse">
+                        <button type="submit" class="btn btn-success">Endorse Completion</button>
+                    </form>
+
+                    <form method="post" action="{{ url_for('task_order.endorse', task_order_id=task_order['task_order_id']) }}">
+                        <input type="hidden" name="decision" value="reject">
+                        <label for="endorse_reason" class="form-label small fw-semibold">Return to Site Agent</label>
+                        <textarea class="form-control mb-2" id="endorse_reason" name="reason" rows="2"
+                                  placeholder="A reason is needed to return the completion report"></textarea>
+                        <button type="submit" class="btn btn-outline-danger">Return for Amendment</button>
+                    </form>
+                    {% endif %}
+
+                    {% if can_finalise %}
+                    <p class="small text-muted">All completion checks and endorsement are done. You can now finalise this task order.</p>
+                    <form method="post" action="{{ url_for('task_order.finalise', task_order_id=task_order['task_order_id']) }}">
+                        <label for="comment" class="form-label small fw-semibold">Finalisation Note (optional)</label>
+                        <textarea class="form-control mb-2" id="comment" name="comment" rows="2"
+                                  placeholder="Optional final account / invoice reference"></textarea>
+                        <button type="submit" class="btn btn-success">Finalise Task Order</button>
                     </form>
                     {% endif %}
                 </div>

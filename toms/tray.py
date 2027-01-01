@@ -23,6 +23,7 @@ def tray():
 
     drafts = []
     waiting = []
+    actions = []
 
     if 'iow' in g.user_roles:
         # the drafts this IOW wrote and can send for approval
@@ -31,6 +32,19 @@ def tray():
             'ORDER BY task_order_id DESC',
             ('DRAFT', g.user['user_id']),
         ).fetchall()
+
+        # approved orders waiting to be released, and completion reports to check
+        for status, label in (
+            ('APPROVED', 'Release to Contractor'),
+            ('COMPLETION_SUBMITTED', 'Check Completion'),
+        ):
+            rows = db.execute(
+                'SELECT * FROM task_orders WHERE current_status = ? '
+                'ORDER BY task_order_id DESC',
+                (status,),
+            ).fetchall()
+            for row in rows:
+                actions.append({'task_order': row, 'action_label': label})
 
     # the orders waiting for an approval this user can give
     for role_name in g.user_roles:
@@ -46,10 +60,38 @@ def tray():
                 'role_label': approval_label(role_name),
             })
 
+    if 'site_agent' in g.user_roles:
+        rows = db.execute(
+            'SELECT * FROM task_orders WHERE current_status = ? AND released_to = ? '
+            'ORDER BY task_order_id DESC',
+            ('RELEASED', g.user['user_id']),
+        ).fetchall()
+        for row in rows:
+            actions.append({'task_order': row, 'action_label': 'Submit Completion'})
+
+    if 'engineer' in g.user_roles:
+        rows = db.execute(
+            'SELECT * FROM task_orders WHERE current_status = ? '
+            'ORDER BY task_order_id DESC',
+            ('PENDING_ENDORSEMENT',),
+        ).fetchall()
+        for row in rows:
+            actions.append({'task_order': row, 'action_label': 'Endorse Completion'})
+
+    if 'qs' in g.user_roles:
+        rows = db.execute(
+            'SELECT * FROM task_orders WHERE current_status = ? '
+            'ORDER BY task_order_id DESC',
+            ('PENDING_FINALISATION',),
+        ).fetchall()
+        for row in rows:
+            actions.append({'task_order': row, 'action_label': 'Finalise'})
+
     return render_template(
         'tray.html',
         drafts=drafts,
         waiting=waiting,
+        actions=actions,
         status_label=status_label,
         status_badge=status_badge,
     )

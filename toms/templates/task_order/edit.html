@@ -1,0 +1,224 @@
+{% extends 'base.html' %}
+
+{% block title %}Edit {{ task_order['reference_no'] }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-lg-8">
+
+            <h2 class="mb-1">Edit Task Order</h2>
+            <p class="text-muted">Update the draft before submitting it for approval.</p>
+
+            {# single quotes: the JSON itself is full of double quotes #}
+            <form method="post"
+                  id="task-order-form"
+                  data-thresholds='{{ thresholds | tojson }}'>
+
+                <!-- 1. Identification -->
+                <div class="card mb-3">
+                    <div class="card-header bg-body-tertiary fw-semibold">1. Task Order Identification</div>
+                    <div class="card-body">
+
+                        <div class="row mb-3">
+                            <label for="reference_no" class="col-sm-3 col-form-label">Works Order No.:</label>
+                            <div class="col-sm-9">
+                                <input type="text" class="form-control" id="reference_no"
+                                       value="{{ task_order['reference_no'] }}" readonly>
+                            </div>
+                        </div>
+
+                        <div class="row mb-3">
+                            <label for="contract_no" class="col-sm-3 col-form-label">Contract No.:</label>
+                            <div class="col-sm-9">
+                                <input type="text" class="form-control" id="contract_no" name="contract_no"
+                                       value="{{ form_data.get('contract_no', '') }}"
+                                       placeholder="014/HY/2024" required>
+                            </div>
+                        </div>
+
+                        <div class="row mb-3">
+                            <label for="issue_date" class="col-sm-3 col-form-label">Date of Issue:</label>
+                            <div class="col-sm-9">
+                                <input type="date" class="form-control" id="issue_date" name="issue_date"
+                                       value="{{ form_data.get('issue_date', '') }}" required>
+                            </div>
+                        </div>
+
+                        <div class="row mb-3">
+                            <label for="days_for_completion" class="col-sm-3 col-form-label">Days for Completion:</label>
+                            <div class="col-sm-9">
+                                <input type="number" class="form-control" id="days_for_completion"
+                                       name="days_for_completion" min="1" step="1"
+                                       value="{{ form_data.get('days_for_completion', '') }}"
+                                       placeholder="90" required>
+                            </div>
+                        </div>
+
+                        <div class="row mb-3">
+                            <label for="expected_completion_date" class="col-sm-3 col-form-label">Expected Completion Date:</label>
+                            <div class="col-sm-9">
+                                <input type="date" class="form-control" id="expected_completion_date"
+                                       name="expected_completion_date"
+                                       value="{{ form_data.get('expected_completion_date', '') }}" required>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- 2. Works -->
+                <div class="card mb-3">
+                    <div class="card-header bg-body-tertiary fw-semibold">2. Works</div>
+                    <div class="card-body">
+
+                        <div class="row mb-3">
+                            <label for="location" class="col-sm-3 col-form-label">Location:</label>
+                            <div class="col-sm-9">
+                                <input type="text" class="form-control" id="location" name="location"
+                                       value="{{ form_data.get('location', '') }}"
+                                       placeholder="Near Aberdeen Tunnel, Kowloon" required>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <label for="work_details" class="col-sm-3 col-form-label">Description of Works:</label>
+                            <div class="col-sm-9">
+                                <textarea class="form-control" id="work_details" name="work_details" rows="4"
+                                          placeholder="Describe the works to be carried out" required>{{ form_data.get('work_details', '') }}</textarea>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- 3. Value -->
+                <div class="card mb-3">
+                    <div class="card-header bg-body-tertiary fw-semibold">3. Value</div>
+                    <div class="card-body">
+                        <div class="row">
+                            <label for="estimated_value" class="col-sm-3 col-form-label">Estimate ($):</label>
+                            <div class="col-sm-9">
+                                <input type="number" class="form-control" id="estimated_value" name="estimated_value"
+                                       min="0" step="0.01"
+                                       value="{{ form_data.get('estimated_value', '') }}"
+                                       placeholder="1200000.00" required>
+                                <div class="form-text">The estimate decides who has to approve this order.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                    <a href="{{ url_for('task_order.detail', task_order_id=task_order['task_order_id']) }}"
+                       class="btn btn-outline-secondary">Cancel</a>
+                </div>
+
+            </form>
+        </div>
+
+        <!-- Live summary -->
+        <div class="col-lg-4">
+            <div class="card" style="position: sticky; top: 1rem;">
+                <div class="card-header bg-body-tertiary fw-semibold">Summary</div>
+                <div class="card-body">
+
+                    <div class="mb-3">
+                        <div class="small text-muted">Works Order No.</div>
+                        <div class="fw-semibold">{{ task_order['reference_no'] }}</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="small text-muted">Estimate value</div>
+                        <div class="fw-semibold fs-5" id="summary-total">$0.00</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="small text-muted">Approval chain</div>
+                        <ul class="list-group list-group-flush" id="summary-chain">
+                            <li class="list-group-item px-0">1. Engineer</li>
+                        </ul>
+                        <div class="form-text" id="chain-note"></div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="small text-muted">Expected completion</div>
+                        <div class="fw-semibold" id="summary-finish">-</div>
+                    </div>
+
+                    <div>
+                        <div class="small text-muted">Status</div>
+                        <span class="badge text-bg-secondary">Draft</span>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const form = document.getElementById('task-order-form');
+    if (!form) return;
+
+    const thresholds = JSON.parse(form.dataset.thresholds);
+
+    const estimate = document.getElementById('estimated_value');
+    const summaryTotal = document.getElementById('summary-total');
+    const chainList = document.getElementById('summary-chain');
+    const chainNote = document.getElementById('chain-note');
+    const finish = document.getElementById('summary-finish');
+    const expectedDate = document.getElementById('expected_completion_date');
+
+    function money(value) {
+        return '$' + value.toLocaleString('en-US', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+    }
+
+    function chainFor(total) {
+        return thresholds.filter(function (level) {
+            return total >= level.from_value;
+        });
+    }
+
+    function noteFor(chain) {
+        if (chain.length <= 1) {
+            return 'Only the ' + chain[0].label + ' has to approve.';
+        }
+        return 'This estimate needs ' + chain.length + ' approvals.';
+    }
+
+    function refresh() {
+        const value = parseFloat(estimate.value);
+        const total = isNaN(value) ? 0 : value;
+
+        summaryTotal.textContent = money(total);
+
+        const chain = chainFor(total);
+        chainList.innerHTML = '';
+        chain.forEach(function (level, index) {
+            const item = document.createElement('li');
+            item.className = 'list-group-item px-0';
+            item.textContent = (index + 1) + '. ' + level.label;
+            chainList.appendChild(item);
+        });
+
+        chainNote.textContent = chain.length ? noteFor(chain) : '';
+
+        finish.textContent = expectedDate.value
+            ? new Date(expectedDate.value + 'T00:00:00').toLocaleDateString('en-GB', {
+                day: '2-digit', month: 'short', year: 'numeric'
+              })
+            : '-';
+    }
+
+    estimate.addEventListener('input', refresh);
+    expectedDate.addEventListener('input', refresh);
+    refresh();
+})();
+</script>
+{% endblock %}

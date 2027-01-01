@@ -41,6 +41,13 @@ ACTIONS = {
     'submitted': 'Submitted for approval',
     'approved': 'Approved',
     'rejected': 'Sent back to the IOW',
+    'released': 'Released to contractor',
+    'completion_submitted': 'Submitted completion report',
+    'completion_checked': 'Checked completion',
+    'completion_rejected': 'Returned completion report to contractor',
+    'endorsed': 'Endorsed completion check',
+    'endorsement_rejected': 'Returned completion report for amendment',
+    'finalised': 'Finalised task order',
 }
 
 # Every status a task order can be in, with the label shown on screen.
@@ -55,6 +62,7 @@ TASK_ORDER_STATUSES = [
     ('COMPLETION_SUBMITTED', 'Completion Submitted'),
     ('COMPLETION_CHECKED', 'Completion Checked'),
     ('PENDING_ENDORSEMENT', 'Pending Endorsement'),
+    ('PENDING_FINALISATION', 'Pending Finalisation'),
     ('FINALISED', 'Finalised'),
 ]
 
@@ -67,6 +75,7 @@ STATUS_BADGES = {
     'PENDING_SENIOR_ENGINEER': 'text-bg-warning',
     'PENDING_CHIEF_ENGINEER': 'text-bg-warning',
     'PENDING_ENDORSEMENT': 'text-bg-warning',
+    'PENDING_FINALISATION': 'text-bg-warning',
     'APPROVED': 'text-bg-success',
     'FINALISED': 'text-bg-success',
     'RELEASED': 'text-bg-info',
@@ -76,8 +85,16 @@ STATUS_BADGES = {
 }
 
 # The statuses that count as approved, used by the dashboard counts.
-APPROVED_STATUSES = ('APPROVED', 'RELEASED', 'IN_PROGRESS',
-                      'COMPLETION_SUBMITTED', 'COMPLETION_CHECKED', 'FINALISED')
+APPROVED_STATUSES = (
+    'APPROVED',
+    'RELEASED',
+    'IN_PROGRESS',
+    'COMPLETION_SUBMITTED',
+    'COMPLETION_CHECKED',
+    'PENDING_ENDORSEMENT',
+    'PENDING_FINALISATION',
+    'FINALISED',
+)
 
 
 def approval_label(role_name):

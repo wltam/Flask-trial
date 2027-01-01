@@ -35,6 +35,8 @@
                         <td>${{ '{:,.2f}'.format(task_order['estimated_value']) }}</td>
                         <td><span class="badge {{ status_badge(task_order['current_status']) }}">{{ status_label(task_order['current_status']) }}</span></td>
                         <td>
+                            <a href="{{ url_for('task_order.edit', task_order_id=task_order['task_order_id']) }}"
+                               class="btn btn-sm btn-outline-secondary">Edit</a>
                             <a href="{{ url_for('task_order.detail', task_order_id=task_order['task_order_id']) }}"
                                class="btn btn-sm btn-primary">Submit</a>
                         </td>
@@ -84,7 +86,45 @@
     </div>
     {% endif %}
 
-    {% if not drafts and not waiting %}
+    {% if actions %}
+    <div class="card mb-4">
+        <div class="card-header bg-body-tertiary fw-semibold">
+            Next Steps
+            <span class="badge text-bg-primary">{{ actions|length }}</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-striped align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th scope="col">Works Order No.</th>
+                        <th scope="col">Contract No.</th>
+                        <th scope="col">Location</th>
+                        <th scope="col">Estimate</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in actions %}
+                    <tr>
+                        <td>{{ item['task_order']['reference_no'] }}</td>
+                        <td>{{ item['task_order']['contract_no'] }}</td>
+                        <td>{{ item['task_order']['location'] }}</td>
+                        <td>${{ '{:,.2f}'.format(item['task_order']['estimated_value']) }}</td>
+                        <td><span class="badge {{ status_badge(item['task_order']['current_status']) }}">{{ status_label(item['task_order']['current_status']) }}</span></td>
+                        <td>
+                            <a href="{{ url_for('task_order.detail', task_order_id=item['task_order']['task_order_id']) }}"
+                               class="btn btn-sm btn-primary">{{ item['action_label'] }}</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if not drafts and not waiting and not actions %}
     <div class="card">
         <div class="card-body text-center text-muted py-5">
             Nothing is waiting for you at the moment.

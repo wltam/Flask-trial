@@ -370,3 +370,270 @@ def test_the_audit_history_shows_the_steps(client, db, make_user, login):
 
     assert 'Submitted for approval' in body
     assert 'TO-2026-9001' in body
+
+
+# --- editing drafts and resubmission cycle ------------------------------
+
+def test_the_owner_iow_can_edit_a_draft(client, db, make_user, login):
+    owner = make_user('drafter', 'iow', password='password123')
+    task_order_id = make_task_order(db, owner, value=100000)
+
+    login('drafter', 'password123')
+    get_resp = client.get(f'/task-order/{task_order_id}/edit')
+    assert get_resp.status_code == 200
+    assert 'Aberdeen Tunnel' in get_resp.get_data(as_text=True)
+
+    post_resp = client.post(
+        f'/task-order/{task_order_id}/edit',
+        data={
+            'contract_no': '015/HY/2026',
+            'issue_date': '2026-12-01',
+            'days_for_completion': '60',
+            'expected_completion_date': '2027-01-30',
+            'location': 'Central Flyover',
+            'work_details': 'Updated drainage repair',
+            'estimated_value': '950000',
+        },
+        follow_redirects=True,
+    )
+    assert post_resp.status_code == 200
+    row = db.execute(
+        'SELECT * FROM task_orders WHERE task_order_id = ?', (task_order_id,)
+    ).fetchone()
+    assert row['contract_no'] == '015/HY/2026'
+    assert row['location'] == 'Central Flyover'
+    assert row['estimated_value'] == 950000.0
+    assert row['days_for_completion'] == 60
+
+
+def test_only_the_owner_iow_can_edit_a_draft(client, db, make_user, login):
+    owner = make_user('drafter', 'iow', password='password123')
+    make_user('other_iow', 'iow', password='password123')
+    make_user('eng', 'engineer', password='password123')
+    task_order_id = make_task_order(db, owner, value=100000)
+
+    # another IOW is redirected away and cannot edit
+    login('other_iow', 'password123')
+    resp = client.post(
+        f'/task-order/{task_order_id}/edit',
+        data={
+            'contract_no': 'HACK',
+            'issue_date': '2026-12-01',
+            'days_for_completion': '10',
+            'expected_completion_date': '2026-12-11',
+            'location': 'Elsewhere',
+            'work_details': 'Changed',
+            'estimated_value': '500',
+        },
+        follow_redirects=True,
+    )
+    assert 'Only the person who drafted' in resp.get_data(as_text=True)
+    row = db.execute(
+        'SELECT contract_no FROM task_orders WHERE task_order_id = ?',
+        (task_order_id,),
+    ).fetchone()
+    assert row['contract_no'] == '014/HY/2026'
+
+    # non-IOW gets 403
+    login('eng', 'password123')
+    assert client.get(f'/task-order/{task_order_id}/edit').status_code == 403
+
+
+def test_a_submitted_order_cannot_be_edited(client, db, make_user, login):
+    owner = make_user('drafter', 'iow', password='password123')
+    task_order_id = make_task_order(db, owner, value=100000)
+
+    login('drafter', 'password123')
+    client.post(f'/task-order/{task_order_id}/submit')
+
+    resp = client.get(f'/task-order/{task_order_id}/edit', follow_redirects=True)
+    assert 'Only draft task orders can be edited.' in resp.get_data(as_text=True)
+
+
+def test_rejected_order_can_be_edited_and_resubmitted_with_fresh_chain_steps(
+        client, db, make_user, login):
+    owner = make_user('drafter', 'iow', password='password123')
+    make_user('eng', 'engineer', password='password123')
+    make_user('se', 'senior_engineer', password='password123')
+    task_order_id = make_task_order(db, owner, value=950000)
+
+    # Cycle 1: submit -> Engineer approves -> SE rejects
+    login('drafter', 'password123')
+    client.post(f'/task-order/{task_order_id}/submit')
+
+    login('eng', 'password123')
+    client.post(f'/task-order/{task_order_id}/approve')
+    assert status_of(db, task_order_id) == 'PENDING_SENIOR_ENGINEER'
+
+    login('se', 'password123')
+    client.post(f'/task-order/{task_order_id}/reject',
+                data={'reason': 'Reduce scope and estimate.'})
+    assert status_of(db, task_order_id) == 'DRAFT'
+
+    # Back in DRAFT: Engineer must NOT appear as Approved from cycle 1
+    login('drafter', 'password123')
+    draft_body = client.get(f'/task-order/{task_order_id}').get_data(as_text=True)
+    assert 'Edit Draft' in draft_body
+    assert 'badge text-bg-success">Approved</span>' not in draft_body
+
+    # IOW edits estimate down to $500k (now only Engineer is needed) and resubmits
+    client.post(
+        f'/task-order/{task_order_id}/edit',
+        data={
+            'contract_no': '014/HY/2026',
+            'issue_date': '2026-11-27',
+            'days_for_completion': '60',
+            'expected_completion_date': '2027-01-26',
+            'location': 'Aberdeen Tunnel',
+            'work_details': 'Reduced resurfacing scope',
+            'estimated_value': '500000',
+        },
+    )
+    client.post(f'/task-order/{task_order_id}/submit')
+    assert status_of(db, task_order_id) == 'PENDING_ENGINEER'
+
+    # Chain was recalculated to ['engineer'] and Engineer is Waiting, not Approved
+    row = db.execute(
+        'SELECT approval_chain FROM task_orders WHERE task_order_id = ?',
+        (task_order_id,),
+    ).fetchone()
+    assert json.loads(row['approval_chain']) == ['engineer']
+
+    resubmitted_body = client.get(f'/task-order/{task_order_id}').get_data(as_text=True)
+    assert 'badge text-bg-warning">Waiting</span>' in resubmitted_body
+    assert 'badge text-bg-success">Approved</span>' not in resubmitted_body
+
+
+# --- Stage B: release, completion, check, endorse, finalise -------------
+
+def test_full_stage_b_workflow_from_approved_to_finalised(
+        client, db, make_user, login):
+    iow_id = make_user('drafter', 'iow', password='password123')
+    make_user('eng', 'engineer', password='password123')
+    agent_id = make_user('agent', 'site_agent', password='password123')
+    make_user('qs_user', 'qs', password='password123')
+    task_order_id = make_task_order(db, iow_id, value=100000)
+
+    # Approve the order first
+    login('drafter', 'password123')
+    client.post(f'/task-order/{task_order_id}/submit')
+    login('eng', 'password123')
+    client.post(f'/task-order/{task_order_id}/approve')
+    assert status_of(db, task_order_id) == 'APPROVED'
+
+    # 1. IOW sees it in tray and releases to Site Agent
+    login('drafter', 'password123')
+    assert 'Release to Contractor' in client.get('/tray').get_data(as_text=True)
+    client.post(f'/task-order/{task_order_id}/release',
+                data={'site_agent_id': str(agent_id)})
+    assert status_of(db, task_order_id) == 'RELEASED'
+
+    # 2. Site Agent sees it in tray and submits completion report
+    login('agent', 'password123')
+    assert 'Submit Completion' in client.get('/tray').get_data(as_text=True)
+    client.post(f'/task-order/{task_order_id}/complete',
+                data={'completion_date': '2026-12-20',
+                      'notes': 'All resurfacing completed as specified.'})
+    assert status_of(db, task_order_id) == 'COMPLETION_SUBMITTED'
+    row = db.execute(
+        'SELECT completion_date, released_to FROM task_orders WHERE task_order_id = ?',
+        (task_order_id,),
+    ).fetchone()
+    assert row['completion_date'] == '2026-12-20'
+    assert row['released_to'] == agent_id
+
+    # 3. IOW checks and confirms completion
+    login('drafter', 'password123')
+    assert 'Check Completion' in client.get('/tray').get_data(as_text=True)
+    client.post(f'/task-order/{task_order_id}/check',
+                data={'decision': 'pass'})
+    assert status_of(db, task_order_id) == 'PENDING_ENDORSEMENT'
+
+    # 4. Engineer endorses completion check
+    login('eng', 'password123')
+    assert 'Endorse Completion' in client.get('/tray').get_data(as_text=True)
+    client.post(f'/task-order/{task_order_id}/endorse',
+                data={'decision': 'endorse'})
+    assert status_of(db, task_order_id) == 'PENDING_FINALISATION'
+
+    # 5. QS finalises task order
+    login('qs_user', 'password123')
+    assert 'Finalise' in client.get('/tray').get_data(as_text=True)
+    client.post(f'/task-order/{task_order_id}/finalise',
+                data={'comment': 'Final account verified.'})
+    assert status_of(db, task_order_id) == 'FINALISED'
+
+    actions = [event['action'] for event in events_of(db, task_order_id)]
+    assert actions == [
+        'submitted',
+        'approved',
+        'released',
+        'completion_submitted',
+        'completion_checked',
+        'endorsed',
+        'finalised',
+    ]
+
+
+def test_completion_report_can_be_returned_by_iow_or_engineer(
+        client, db, make_user, login):
+    iow_id = make_user('drafter', 'iow', password='password123')
+    make_user('eng', 'engineer', password='password123')
+    agent_id = make_user('agent', 'site_agent', password='password123')
+    task_order_id = make_task_order(db, iow_id, value=100000)
+
+    # Move to RELEASED
+    login('drafter', 'password123')
+    client.post(f'/task-order/{task_order_id}/submit')
+    login('eng', 'password123')
+    client.post(f'/task-order/{task_order_id}/approve')
+    login('drafter', 'password123')
+    client.post(f'/task-order/{task_order_id}/release',
+                data={'site_agent_id': str(agent_id)})
+
+    # Site Agent submits completion
+    login('agent', 'password123')
+    client.post(f'/task-order/{task_order_id}/complete',
+                data={'completion_date': '2026-12-20', 'notes': 'First submission'})
+
+    # IOW returns without reason -> stays COMPLETION_SUBMITTED
+    login('drafter', 'password123')
+    client.post(f'/task-order/{task_order_id}/check',
+                data={'decision': 'reject', 'reason': '  '})
+    assert status_of(db, task_order_id) == 'COMPLETION_SUBMITTED'
+
+    # IOW returns with reason -> back to RELEASED
+    client.post(f'/task-order/{task_order_id}/check',
+                data={'decision': 'reject', 'reason': 'Missing photos.'})
+    assert status_of(db, task_order_id) == 'RELEASED'
+
+    # Site Agent resubmits -> IOW passes -> Engineer returns with reason -> back to RELEASED
+    login('agent', 'password123')
+    client.post(f'/task-order/{task_order_id}/complete',
+                data={'completion_date': '2026-12-21', 'notes': 'Added photos'})
+    login('drafter', 'password123')
+    client.post(f'/task-order/{task_order_id}/check',
+                data={'decision': 'pass'})
+    assert status_of(db, task_order_id) == 'PENDING_ENDORSEMENT'
+
+    login('eng', 'password123')
+    client.post(f'/task-order/{task_order_id}/endorse',
+                data={'decision': 'reject', 'reason': 'Quantities need checking.'})
+    assert status_of(db, task_order_id) == 'RELEASED'
+
+
+def test_stage_b_routes_enforce_roles(client, db, make_user, login):
+    iow_id = make_user('drafter', 'iow', password='password123')
+    make_user('qs_user', 'qs', password='password123')
+    task_order_id = make_task_order(db, iow_id, value=100000)
+
+    # QS cannot release, complete, check, or endorse
+    login('qs_user', 'password123')
+    assert client.post(f'/task-order/{task_order_id}/release').status_code == 403
+    assert client.post(f'/task-order/{task_order_id}/complete').status_code == 403
+    assert client.post(f'/task-order/{task_order_id}/check').status_code == 403
+    assert client.post(f'/task-order/{task_order_id}/endorse').status_code == 403
+
+    # IOW cannot finalise
+    login('drafter', 'password123')
+    assert client.post(f'/task-order/{task_order_id}/finalise').status_code == 403
